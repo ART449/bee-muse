@@ -2,7 +2,7 @@
   'use strict';
   const area=document.getElementById('agentMessage');if(!area)return;
   const send=document.getElementById('agentSend');
-  const record=document.createElement('button');record.type='button';record.textContent='🎙 Dictar con Muse';
+  const record=document.createElement('button');record.type='button';record.setAttribute('data-tour','voz');record.textContent='🎙 Dictar con Muse';
   const readLabel=document.createElement('label');const read=document.createElement('input');read.type='checkbox';readLabel.append(read,document.createTextNode(' Leer respuestas · voz del equipo'));
   const stopSpeech=document.createElement('button');stopSpeech.type='button';stopSpeech.textContent='Detener voz';let audioActual=null;stopSpeech.onclick=()=>{speechSynthesis.cancel();if(audioActual){audioActual.pause();audioActual=null;}};
   const configVoz=document.createElement('a');configVoz.href='/conexiones#voz';configVoz.textContent='Configurar voz';let proveedor='sistema',vozNombre='';
