@@ -1,11 +1,11 @@
 'use strict';
-const {app,BrowserWindow,Menu,dialog,shell,ipcMain}=require('electron');
+const {app,BrowserWindow,Menu,dialog,shell,ipcMain,clipboard}=require('electron');
 const fs=require('node:fs');
 const path=require('node:path');
 const {spawn,spawnSync}=require('node:child_process');
-const {openBrowser}=require('./browser.cjs');
-let mainWindow,backend,origin,ending=false;
-const storageKeys=new Set(['html-library-selection','html-library-stages','html-bee-history','muse-agent-history']);
+const {openBrowser,configureBrowser,createBrowserBroker,localToolRoute}=require('./browser.cjs');
+let mainWindow,backend,origin,ending=false,browserBroker;
+const storageKeys=new Set(['html-library-selection','html-library-stages','html-bee-history','muse-agent-history','bee-guia-vista']);
 ipcMain.on('bee-storage',(event,action,key,value)=>{
   if(!mainWindow||event.sender!==mainWindow.webContents||!event.senderFrame?.url.startsWith(origin+'/')||!storageKeys.has(key)){event.returnValue=null;return;}
   const file=path.join(app.getPath('userData'),'library-state.json');
@@ -68,15 +68,31 @@ function menu(){
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {label:'Bee-Muse',submenu:[{label:'Mis archivos · elegir carpetas',click:()=>mainWindow.loadURL(origin+'/')},{label:'Mostrar carpeta de la aplicación',click:()=>shell.openPath(app.getPath('userData'))},{type:'separator'},{role:'quit',label:'Salir'}]},
     {label:'Ir a',submenu:[['Mis archivos','/'],['Biblioteca HTML','/html'],['Carpetas y movimientos','/carpetas'],['Muse','/muse'],['Apuntadora','/apuntadora'],['Conexiones','/conexiones'],['Hackatón','/hackaton']].map(([label,route])=>({label,click:()=>mainWindow.loadURL(origin+route)}))},
+    {label:'Editar',submenu:[{role:'undo',label:'Deshacer'},{role:'redo',label:'Rehacer'},{type:'separator'},{role:'cut',label:'Cortar'},{role:'copy',label:'Copiar'},{role:'paste',label:'Pegar'},{role:'selectAll',label:'Seleccionar todo'}]},
     {label:'Navegador',submenu:[{label:'Abrir navegador Bee-Muse',click:()=>openBrowser(mainWindow)}]},
     {label:'Vista',submenu:[{role:'reload',label:'Recargar vista'},{role:'resetZoom',label:'Tamaño original'},{role:'zoomIn',label:'Acercar'},{role:'zoomOut',label:'Alejar'},{role:'togglefullscreen',label:'Pantalla completa'}]},
-    {label:'Ayuda',submenu:[{label:'Acerca de Bee-Muse',click:()=>dialog.showMessageBox(mainWindow,{message:'Bee-Muse · IART Labs · La Colmena',detail:'Aplicación de escritorio 0.5.0. Biblioteca local y Muse en nube. Compilación de Windows; distribución pública y firma pendientes.'})}]}
+    {label:'Ayuda',submenu:[{label:'Repetir la guía de primer uso',click:()=>mainWindow.loadURL(origin+'/muse?guia=1')},{type:'separator'},{label:'Acerca de Bee-Muse',click:()=>dialog.showMessageBox(mainWindow,{message:'Bee-Muse · IART Labs · La Colmena',detail:'Aplicación de escritorio 0.5.0. Biblioteca local y Muse en nube. Compilación de Windows; distribución pública y firma pendientes.'})}]}
   ]));
 }
+function contextMenu(contents){
+  contents.on('context-menu',(event,params)=>{
+    const items=[];
+    const text=(params.selectionText||'').trim();
+    if(params.linkURL){items.push({label:'Copiar enlace',click:()=>clipboard.writeText(params.linkURL)},{type:'separator'});}
+    if(params.isEditable){items.push({role:'undo',label:'Deshacer'},{role:'redo',label:'Rehacer'},{type:'separator'},{role:'cut',label:'Cortar'},{role:'copy',label:'Copiar'},{role:'paste',label:'Pegar'},{role:'selectAll',label:'Seleccionar todo'});}
+    else if(text){items.push({role:'copy',label:'Copiar'},{role:'selectAll',label:'Seleccionar todo'});}
+    else{items.push({role:'selectAll',label:'Seleccionar todo'});}
+    if(params.mediaType==='image'&&params.srcURL){items.push({type:'separator'},{label:'Copiar imagen',click:()=>contents.copyImageAt(params.x,params.y)});}
+    if(!app.isPackaged){items.push({type:'separator'},{label:'Inspeccionar',click:()=>contents.inspectElement(params.x,params.y)});}
+    event.preventDefault();
+    Menu.buildFromTemplate(items).popup({window:BrowserWindow.fromWebContents(contents)||undefined,x:params.x,y:params.y});
+  });
+}
+app.on('web-contents-created',(event,contents)=>contextMenu(contents));
 function startBackend(folder){return new Promise((resolve,reject)=>{
   const exe=path.join(resources(),'backend',process.platform==='win32'?'bee-muse-service.exe':'bee-muse-service');
   const logs=path.join(app.getPath('userData'),'service.log');
-  backend=spawn(exe,['--port','0'],{cwd:folder,env:{...process.env,BEE_LIBRARY_DIR:folder,PYTHONUTF8:'1'},windowsHide:true,stdio:['ignore','pipe','pipe']});
+  backend=spawn(exe,['--port','0'],{cwd:folder,env:{...process.env,BEE_LIBRARY_DIR:folder,PYTHONUTF8:'1',BEE_BROWSER_ENDPOINT:browserBroker.endpoint,BEE_BROWSER_TOKEN:browserBroker.token},windowsHide:true,stdio:['ignore','pipe','pipe']});
   let buffer='',ready=false;
   const timer=setTimeout(()=>reject(Error('El servicio no respondió al iniciar. Revisa service.log en la carpeta de la aplicación.')),45000);
   backend.stdout.on('data',data=>{buffer+=data.toString();const match=buffer.match(/http:\/\/127\.0\.0\.1:(\d+)/);if(match&&!ready){ready=true;clearTimeout(timer);resolve('http://127.0.0.1:'+match[1]);}});
@@ -87,13 +103,15 @@ function startBackend(folder){return new Promise((resolve,reject)=>{
 if(locked)app.whenReady().then(async()=>{
   try{
     fs.mkdirSync(app.getPath('userData'),{recursive:true});
+    browserBroker=await createBrowserBroker();
     origin=await startBackend(library());
     mainWindow=new BrowserWindow({title:'Bee-Muse · IArtLabs · 0.5.0',width:1280,height:860,minWidth:680,minHeight:560,backgroundColor:'#0a0a0f',show:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,partition:'persist:bee-muse-desktop'}});
     mainWindow.on('page-title-updated',event=>event.preventDefault());
+    configureBrowser({openTool:tool=>{mainWindow.loadURL(origin+localToolRoute(tool));mainWindow.show();mainWindow.focus();}});
     safeWindow(mainWindow);menu();
     mainWindow.once('ready-to-show',()=>mainWindow.show());
     await mainWindow.loadURL(origin+'/muse');
   }catch(error){dialog.showErrorBox('No se pudo abrir Bee-Muse',error.message);app.quit();}
 });
 app.on('window-all-closed',()=>app.quit());
-app.on('before-quit',()=>{ending=true;if(backend&&!backend.killed){if(process.platform==='win32')spawnSync('taskkill.exe',['/PID',String(backend.pid),'/T','/F'],{windowsHide:true,timeout:8000});else backend.kill();}});
+app.on('before-quit',()=>{ending=true;browserBroker?.close();if(backend&&!backend.killed){if(process.platform==='win32')spawnSync('taskkill.exe',['/PID',String(backend.pid),'/T','/F'],{windowsHide:true,timeout:8000});else backend.kill();}});
