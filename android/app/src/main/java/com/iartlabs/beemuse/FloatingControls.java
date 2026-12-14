@@ -21,6 +21,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
@@ -81,7 +82,9 @@ final class FloatingControls implements SharedPreferences.OnSharedPreferenceChan
         AccessibilityNodeInfo app = service.applicationUnderControls();
         if (app == null) {
             // During IME/overlay teardown, the foreground check below owns the deadline.
-            if (!pending && (window != null || target != null)) reset();
+            if ((window != null || target != null) && (!pending || !duringTeardown(service.getRootInActiveWindow()))) {
+                reset();
+            }
             return;
         }
         if (target != null && !target.matches(app)) {
@@ -224,11 +227,21 @@ final class FloatingControls implements SharedPreferences.OnSharedPreferenceChan
         AccessibilityNodeInfo app = service.applicationUnderControls();
         if (recipient.matches(active) && recipient.matches(app)) {
             service.execute(action, recipient, () -> current(request), result -> complete(request, result));
-        } else if ((app == null || recipient.matches(app)) && SystemClock.uptimeMillis() < deadline) {
+        } else if ((app == null || recipient.matches(app)) && (recipient.matches(active) || duringTeardown(active))
+                && SystemClock.uptimeMillis() < deadline) {
             main.postDelayed(() -> sendWhenReady(request, action, recipient, deadline), 60);
         } else {
             complete(request, "La ventana elegida dejó de estar al frente. Orden cancelada.");
         }
+    }
+
+    private boolean duringTeardown(AccessibilityNodeInfo root) {
+        if (service.getSystemService(android.app.KeyguardManager.class).isDeviceLocked()) return false;
+        if (root == null) return true;
+        AccessibilityWindowInfo info = root.getWindow();
+        return info != null && (info.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD
+                || (info.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY
+                && service.getPackageName().equals(String.valueOf(root.getPackageName()))));
     }
 
     private void complete(int request, String result) {

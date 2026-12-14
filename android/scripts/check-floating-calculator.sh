@@ -34,7 +34,13 @@ cleanup() {
     local status=$?
     if [[ "$ours" == true ]]; then
         "${device[@]}" logcat -d -s BeeMuseOverlayProof AndroidRuntime TestRunner > "$proof_dir/logcat.txt" || true
-        if [[ $status != 0 ]]; then "${device[@]}" exec-out screencap -p > "$proof_dir/fallo.png" || true; fi
+        if [[ $status != 0 ]]; then
+            "${device[@]}" exec-out screencap -p > "$proof_dir/fallo.png" || true
+            if "${device[@]}" shell run-as com.iartlabs.beemuse test -f files/overlay-proof/fallo-en-la-prueba.png; then
+                "${device[@]}" exec-out run-as com.iartlabs.beemuse cat files/overlay-proof/fallo-en-la-prueba.png \
+                    > "$proof_dir/fallo-en-la-prueba.png" || true
+            fi
+        fi
     fi
     if [[ -n "$emulator_pid" ]]; then
         kill "$emulator_pid" 2>/dev/null || true
