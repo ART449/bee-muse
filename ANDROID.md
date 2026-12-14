@@ -16,6 +16,14 @@ La aplicación incorpora una pantalla **Asistente y control del teléfono**:
 
 Los accesos a accesibilidad y notificaciones se habilitan y revocan desde Ajustes. Los avisos están desactivados y su lista de aplicaciones está vacía al instalar. La voz actual sigue siendo la del teléfono.
 
+### Abeja flotante en Android
+
+En **Asistente y control del teléfono**, activa **Habilitar control de pantalla** y **Mostrar abeja flotante sobre las aplicaciones**. Abre la app que quieras manejar y toca la abeja. El panel muestra el destinatario. Puedes escribir una orden como `pulsa 7` o tocar **Dictar** tras autorizar el micrófono. **Cerrar** descarta el borrador. El interruptor permite retirar la abeja.
+
+Al enviar, la abeja se aparta y el servicio comprueba el paquete y la ventana que elegiste. Si cambian, descarta la orden. En un teclado numérico, cuando una orden pulsa un dígito del 1 al 9 y hay un único visor reconocido que antes mostraba cero, vuelve a leer el mismo visor y registra el cambio observado. Los demás gestos conservan el acuse del sistema y quedan pendientes de verificar en la app.
+
+La prueba de integración usa un AVD Android 16 desechable y Fossify Calculator 1.4.0. Comprueba un borrador descartado por cambio de app y la transición de `0` a `7` en `org.fossify.math:id/result`. El flujo **Build Bee-Muse Android** guarda el APK, tres capturas y un recibo JSON cuando la prueba pasa. El dictado por micrófono y la interfaz del RedMagic requieren validación propia.
+
 Ejemplos de órdenes: `abre WhatsApp`, `baja`, `sube`, `atrás`, `inicio`, `pulsa Buscar`, `pulsa 400 800`, `mantén pulsado 400 800`, `arrastra 400 800 a 400 500`. Al dictar se intenta ejecutar la orden reconocida; las frases no admitidas no producen gestos.
 
 El registro local conserva las últimas 50 acciones con dispositivo, sesión y evento. La recepción de un comando, la aceptación de un gesto por Android y la comprobación de su efecto son estados distintos: el registro no afirma que el contenido de otra aplicación haya cambiado sólo porque Android completó el gesto.
