@@ -17,15 +17,26 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 emulator system-images;android-36;google_apis;x86_64'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.11.1'
-      - run: gradle --no-daemon testDebugUnitTest assembleDebug
+      - run: gradle --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest
         working-directory: android
       - uses: actions/upload-artifact@v6
         with:
           name: Bee-Muse-Android-debug
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - name: Allow this runner to use KVM
+        run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - name: Probar la abeja sobre Calculadora en Android 16
+        timeout-minutes: 15
+        run: bash android/scripts/check-floating-calculator.sh "$RUNNER_TEMP/bee-overlay-proof"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Bee-Muse-overlay-evidence
+          path: ${{ runner.temp }}/bee-overlay-proof
+          if-no-files-found: warn

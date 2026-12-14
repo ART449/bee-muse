@@ -1,0 +1,5 @@
+<resources>
+    <item type="id" name="bee_bubble"/>
+    <item type="id" name="bee_command"/>
+    <item type="id" name="bee_send"/>
+</resources>

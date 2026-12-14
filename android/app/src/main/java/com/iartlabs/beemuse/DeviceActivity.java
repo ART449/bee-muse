@@ -29,6 +29,14 @@ public class DeviceActivity extends Activity {
     label("Bee-Muse · Asistente del teléfono");
     label("Da una orden concreta. Los gestos actúan en la aplicación anterior. Puedes revocar cada acceso en Ajustes de Android.");
     button("Habilitar control de pantalla",()->{new AlertDialog.Builder(this).setMessage("Permite leer elementos visibles y realizar gestos por tus órdenes. Bee-Muse no opera en pantallas de contraseñas ni aprueba permisos. Activa Bee-Muse en la siguiente pantalla si quieres este control.").setPositiveButton("Abrir ajustes",(d,w)->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))).setNegativeButton("Cancelar",null).show();});
+    toggle("Mostrar abeja flotante sobre las aplicaciones", FloatingControls.PREFERENCE);
+    button("Autorizar micrófono para dictar a la abeja", () -> {
+      if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        status.setText("El micrófono ya está autorizado.");
+      } else {
+        requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 23);
+      }
+    });
     button("Elegir Bee-Muse como asistente",()->{if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},23);return;}if(Build.VERSION.SDK_INT>=29){RoleManager roles=getSystemService(RoleManager.class);if(roles.isRoleAvailable(RoleManager.ROLE_ASSISTANT)){startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT),22);return;}}startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));});
     button("Autorizar acceso a notificaciones",()->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
     button("Elegir aplicaciones para avisos hablados",this::chooseApps);
